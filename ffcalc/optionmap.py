@@ -204,9 +204,10 @@ FIELDS = [
     # layout follows the community A100 conversion report (block37 = devida<<1,
     # block38 = devidb<<1, each id's 16th bit in bit0 of the next block, 0 for
     # both the CMP and the A100 id), so burning 0x20c2 -> 0x20b5 rewrites
-    # blocks 37/38 to 0x416a/0x41ea -- records 0x416A0942 and 0x41EA0982. The encoding
-    # checks out against our own FF snapshots (which replay 0x4184 for these
-    # blocks); the conversion itself we have not yet walked on our own card.
+    # blocks 37/38 to 0x416a / 0x41ea -- records 0x416A0942 and 0x41EA0982.
+    # The encoding checks out against our own FF snapshots (which replay
+    # 0x4184 for these blocks); the conversion itself we have not yet walked
+    # on our own card.
     # opt_in: this is an identity change that only makes sense together with an
     # A100 vBIOS flash, so it never happens unless --a100 / --set asks for it.
     OptionField("pcie_devida", "NV_FUSE_OPT_PCIE_DEVIDA",
@@ -215,10 +216,13 @@ FIELDS = [
                 opt_in=True),
     OptionField("pcie_devidb", "NV_FUSE_OPT_PCIE_DEVIDB",
                 2, 609, 16, "identity", "",
-                "fused device id (VF half, DEVIDA + 0x40); --a100 rewrites it "
-                "to 0x20f5, --skip pcie_devidb burns DEVIDA alone. "
-                "Note: stock straps (DEVID_SEL=0) boot from DEVIDA alone, "
-                "so DEVIDB only matters for SR-IOV/vGPU (CiMP v2.2 schematic p.15)",
+                "fused device id (VF half, DEVIDA + 0x40), the SR-IOV/vGPU "
+                "identity: stock board strapping makes the boot path read "
+                "DEVIDA alone, so no boot depends on this half. --a100 "
+                "rewrites it to 0x20f5 by default, because a real A100 "
+                "carries the pair and it costs one row, not a second burn "
+                "window; --skip pcie_devidb is the DEVIDA-only form of the "
+                "external report (docs/BURNING.md section 10)",
                 opt_in=True),
     OptionField("disable_gen3_speed_bit1", "NV_FUSE_OPT_DISABLE_GEN3_SPEED",
                 2, 39 * 16 + 1, 1, "pcie", "",
@@ -284,7 +288,13 @@ A100_DEVID = 0x20B5
 # 0x20B5 / 0x20F5; our cards read 0x20C2 / 0x20C2 because the CMP ships one id in
 # both halves), so `--a100` writes the pair a real A100 has rather than the same
 # id twice. Allspark burns only DEVIDA and calls DEVIDB optional (vGPU only,
-# after the vBIOS flash), which is what `--skip pcie_devidb` reproduces.
+# after the vBIOS flash), which is what `--skip pcie_devidb` reproduces. It is a
+# default `--a100` target all the same: with the board straps at stock
+# (DEVID_SEL=0) the boot id comes from DEVIDA alone (external CMP schematic
+# v2.2, P1001-B02 SKU200 p.15, a page this bench has not read itself), so what
+# burning this half buys is fidelity to a real card's id pair plus the VF
+# identity vGPU wants, at the price of one row inside the window the round opens
+# anyway -- not a second burn window.
 A100_DEVID_B = 0x20F5
 
 # The three Chain-1 media-engine bits the media unlock clears, i.e. what is in the
