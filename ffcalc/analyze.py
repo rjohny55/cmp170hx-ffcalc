@@ -2,7 +2,8 @@ from . import columnfuses, ffrecord, ffrows, hardrows, reconfig, rir
 from .dump import int_value as _fuse_value
 from .optionmap import (BY_KEY, ENGINES, FIELDS, FF_ROW_MAX, FF_ROW_MIN,
                         RECONFIG_KEYS, TOTAL_FBP, TOTAL_GPC, TPC_PER_GPC,
-                        SM_PER_TPC, TOTAL_SYS_PIPE, BYTES_PER_FBP, popcount)
+                        SM_PER_TPC, TOTAL_SYS_PIPE, BYTES_PER_FBP, popcount,
+                        pool_records, unnamed_records, unknown_records)
 
 # Speed-select readout that the community register table labels the 1/32-rate
 # slot. Our unlocked cards read 0x5 in these words because the feature-override
@@ -50,6 +51,25 @@ def free_ff_rows(dump):
 
 def replay_blocks(dump):
     return ffrecord.replay(ff_rows_only(dump))
+
+
+def unnamed_blocks(dump):
+    """Where this card's FF records land in the map: named, listed, or new.
+
+    The registry of unnamed blocks is this bench's three dies, so a card outside
+    it is not an error: it carries blocks nobody has seen, which is the one part
+    of this readout worth saying out loud before a plan of that card's starts
+    counting rows near them.
+    """
+    rows = ff_rows_only(dump)
+    listed = unnamed_records(rows)
+    unknown = unknown_records(rows)
+    total = sum(1 for _ in pool_records(rows))
+    return {"total": total, "named": total - len(listed) - len(unknown),
+            "listed": len(listed),
+            "limits": [r for r in listed if r["evidence"].startswith("limit")],
+            "novel": [r for r in listed if not r["seen_before"]],
+            "unknown": unknown}
 
 
 def decode_current(blocks_by_chain):
@@ -639,6 +659,9 @@ def analyze(dump, overrides=None, mig_keys=(), reconfig_keys=(), rc=None):
         "ff_rows_state": ffrows.coverage(dump)[0],
         "ff_rows_used": len(used_ff_rows(dump)),
         "ff_rows_free": len(free_ff_rows(dump)),
+        # How the pool's records sit in the map: named fields, the blocks this
+        # bench lists but cannot name, and blocks this bench has never seen.
+        "ff_unnamed": unnamed_blocks(dump),
         "current": decode_current(blocks),
         "words": words,
         "targets": targets,

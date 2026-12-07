@@ -309,7 +309,21 @@ These three bits are not in the FF pool. They live in the factory rows `FUSEADDR
 - **The judgement is a cold boot with no unlocker running**: `ss_dp == 0x0` and `feat_readout_1 & 0x40 == 0x0` (fp64); `opt_ecc_en == 0x1` and `ecc_ctrl == 0x41` (ecc); `nvidia-smi -q -d ECC` showing `Remapped Rows` no longer `N/A` (row-remap — still `N/A` is the missing RRL table, not a missing fuse). With the unlocker loaded those readings are host-written. Both the plan file and the end of `burntool burn` print them.
 - **Status**: none of the three burnt here. The starting point is identical across five snapshots — rows 6/7 all `0x86500003` (b26=1, b27/b28/b29=0), rows 48/49 `0x000fdfd6` / `0xa62fdfd6` (b5=0) — and all six writes pass eligibility. The evidence for the ECC and remap bits is another lab's silicon, and this repository has no card with fuse ECC enabled to compare bit order or polarity against (§12).
 
-## 16. Quick reference
+## 16. Chain blocks a factory record writes that no field owns
+
+The option map names 36 fields over 30 chain blocks. A factory record on a block none of them touches is one of three things, and the bench's three dies tell them apart without any outside input: `optionmap.UNNAMED_BLOCKS` lists every such block with the values those dies show at it and one label -- `limit on N dies` (one identical value on every die carrying the block: the shape of a limit the factory chose), `die data on N dies` (the value differs per die: ids, keys, trim) or `one die only` (the other two carry no record there, so neither confirm nor deny). 66 blocks are listed: 6 limits, 42 die data, 18 on one die.
+
+| Class | Count | What is in it |
+|---|---|---|
+| `limit` | 6 | chain1 blk4 (`0xC000`), chain2 blk19 (`0x0010`), blk20 (`0x9FB6`), blk21 (`0xFC7E`), blk77 (`0x2AB0`), blk81 (`0x0040`) |
+| `die data` | 42 | chain2's sparse middle band (blk10..25, blk51..86): per-part content, which is also why reading rows across cards proves nothing |
+| `one die` | 18 | blocks in chains 14/16/18/22/24/28 that two of the three dies carry no record for |
+
+- **Keyed by block, not by row.** The pool is a write-order log rather than an address map: chain2 blk10 sits on row 223 of one die and row 226 of another, and the three dies carry different chains to begin with (one 14/16/22/24, another 14/22/28). The block number is the only thing that travels between cards.
+- **The open case among the six limits is PCIe P2P.** GSP answers `NV2080_CTRL_CMD_INTERNAL_GET_PCIE_P2P_CAPS` with `bPcieP2PFuseDisabled`, whose producer is inside the closed blob -- nothing in the open tree names a P2P fuse, and `dev_fuse.h` carries no option word for it on any architecture. All three dies agree on these six blocks, no card here was shipped with P2P on, and a vBIOS flash moves no fuse row, so this bench has no positive sample: the six are where a P2P bit would sit, not a claim that one of them is it. Two readings would settle it -- a fusemap of a GA100 shipped with P2P on, or the flag itself on a card whose PLM is already forced open.
+- **Nothing here is burnable.** A record is planned through a field, these blocks have none, so there is no target, no row and no `--set` for them. `report`'s `[FF records no field owns]` section prints the count, names the limits, and states out loud when this card carries a block or a value the list has never seen (another SKU, another chain layout, or a record somebody burnt on a block nobody named). Naming one of these later means giving it a field here and the table loses that entry; `tests/test_unnamed.py` keeps the table from contradicting the map and the local snapshots from contradicting the table. Registering a block is not a recommendation: anyone who later decides to burn one owns that write, and the check before the row command is a human reading the readout, not a test passing.
+
+## 17. Quick reference
 
 | Symptom | Cause | Action |
 |---|---|---|

@@ -18,7 +18,7 @@
 | 命令 | 作用 |
 |---|---|
 | `scan --dir collected [--outdir cards --plans plans] [--no-mig] [--a100] [--column 键]` | 全表潜力分析 + 按 UUID 保存 dump 与计划；FF 行未知时不出计划（rc=1）；带 `--column` 时某张卡被资格判定拒绝则整张卡不出计划（不是出一份少了这几条的计划） |
-| `report dump.json` | 单卡分析：硬行天花板、潜力、媒体引擎/MIG、运行时状态、熔丝身份、列熔丝三枚位的资格与读数、四枚保留位及理由 |
+| `report dump.json` | 单卡分析：硬行天花板、潜力、媒体引擎/MIG、运行时状态、熔丝身份、列熔丝三枚位的资格与读数、四枚保留位及理由、映射叫不出名字的那些 block 上的记录 |
 | `gen dump.json -o plan.json [--ffrows ffrows.txt] [--no-mig] [--a100] [--only …] [--skip …] [--set k=v] [--column 键]` | 生成 FF 烧写记录（自动 16-bit 块合并）；FF 记录未读时拒绝出计划（rc=2，不写文件）；`--column fp64,ecc,row-remap` 另加不可回退的硬行写入（见「列熔丝」） |
 | `sim dump.json plan.json [--ffrows ffrows.txt]` | 逐字段回放核对 |
 | `verify <plan> --dir collected [--ffrows ffrows.txt] \| --dump dump.json` | UUID / fingerprint / 回放 核验 |
@@ -264,6 +264,8 @@ bits[4:0] = chain   bits[15:6] = 16-bit 块号   bits[31:16] = 块新值   (bit5
 ```
 
 例：`0x0fe805c1` = chain1 / block23 / data `0x0fe8`。链内后写覆盖先写，故新记录追加在最后一条已烧行之后。FF 池 222–487 共 266 行，上界由卡上报的 `IFF_RECORD(0x820050)=0x01fb01e8`（IFF 窗口 488–507）确定。
+
+记录也可以落在映射没有名字的 block 上，而台架的三片 die 自己就能把两种情形分开：凡是带这条记录的 die 都读到同一个值，那是出厂选定的限制；逐片不同则是逐片数据。`optionmap.UNNAMED_BLOCKS` 登记了全部 66 块、各块读到的取值与这一判据，其中 6 块三片一致（chain1 blk4、chain2 blk19/20/21/77/81）——那正是"没有名字的能力位"该有的形状，GSP 的 `bPcieP2PFuseDisabled` 若真由熔丝决定就只能在那里面。这些块都不可烧（记录要经字段才进得了计划），清单没见过的块或取值会被报出来而不是忽略；`report` 的 `[FF records no field owns]` 段打印这些，完整说明在 `docs/BURNING.md` §16。
 
 ## 采集原理
 

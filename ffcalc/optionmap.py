@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from . import ffrecord
+
 FF_ROW_MIN = 222
 # Where the IFF window starts is hardware state, not folklore: a factory
 # CMP 170HX reads IFF_RECORD (0x00820050) as 0x01fb01e8, i.e. start
@@ -363,6 +365,117 @@ A100_KEYS = DEVID_KEYS + ("magic_d",)
 
 BY_KEY = {f.key: f for f in FIELDS}
 
+#: Chain blocks a factory FF record writes that no name above owns, as
+#: ``(chain, block, values, evidence)``: every value the reads of this bench's
+#: three dies show at that block, and what that says about the block. Derived from
+#: the snapshots on disk by deduplicating whole FF pools (one card read twice
+#: counts once) and keeping the records no field of this map touches.
+#:
+#: Keyed by (chain, block), not by row: the pool is a write-order log rather than
+#: an address map, so the same block sits on row 223 of one die and row 226 of
+#: another. Only the block number travels between cards.
+#:
+#: The first word of the evidence is its class:
+#:   ``limit``     one identical value on every die that carries a record there,
+#:                 which is what a factory-imposed capability bit looks like;
+#:   ``die data``  the value differs per die, so per-part content (ids, keys,
+#:                 trim) rather than a choice about the SKU;
+#:   ``one die``   only one of the three dies carries a record at that block, so
+#:                 the other two neither confirm nor deny it.
+#:
+#: Six blocks read as a limit on all three dies: chain1 blk4 and chain2
+#: blk19/20/21/77/81. Those are where an answer to the one open PCIe question
+#: would sit: what GSP calls PCIe P2P being fuse-disabled
+#: (``bPcieP2PFuseDisabled`` of NV2080_CTRL_CMD_INTERNAL_GET_PCIE_P2P_CAPS). This
+#: bench cannot name it, because every one of its cards was shipped with P2P off:
+#: the dies agree on every field named above, a vBIOS flash moves none of these
+#: rows, and a readout with nothing to compare against proves nothing either way.
+#: A fusemap from one GA100 shipped with P2P on would settle it against this list.
+#:
+#: None of this is burnable from this module's point of view: a plan reaches a
+#: block through a field and these have none, so the table exists to be recognised,
+#: not to be written. Naming a block later means giving it a field here, and the
+#: table shrinks by that entry. tests/test_unnamed.py keeps it in step.
+UNNAMED_BLOCKS = (
+    # ---- chain 1 ----
+    (1, 4, (0xC000,), "limit on 3 dies"),
+    # ---- chain 2 ----
+    (2, 10, (0x7C10, 0xC410, 0xF410), "die data on 3 dies"),
+    (2, 11, (0x8C9A, 0x979D, 0xA21E), "die data on 3 dies"),
+    (2, 12, (0x108A, 0xB88A, 0xF68A), "die data on 3 dies"),
+    (2, 13, (0xDB8D, 0xDF6D, 0xE10E), "die data on 3 dies"),
+    (2, 14, (0x2000, 0xA000), "die data on 3 dies"),
+    (2, 15, (0x1C5A, 0x225B, 0x7A59), "die data on 3 dies"),
+    (2, 16, (0x5AA7, 0x5C07, 0x5C47), "die data on 3 dies"),
+    (2, 17, (0x0E04, 0x1004), "die data on 3 dies"),
+    (2, 18, (0x0470, 0x0490), "die data on 3 dies"),
+    (2, 19, (0x0010,), "limit on 3 dies"),
+    (2, 20, (0x9FB6,), "limit on 3 dies"),
+    (2, 21, (0xFC7E,), "limit on 3 dies"),
+    (2, 22, (0xB9ED, 0xC9ED, 0xE9ED), "die data on 3 dies"),
+    (2, 23, (0x0371, 0x0391, 0x03D1), "die data on 3 dies"),
+    (2, 25, (0x0200, 0x0800), "die data on 2 dies"),
+    (2, 26, (0x2000,), "one die only"),
+    (2, 27, (0x001D,), "one die only"),
+    (2, 28, (0x0080,), "one die only"),
+    (2, 29, (0x0200,), "one die only"),
+    (2, 33, (0x9800,), "one die only"),
+    (2, 34, (0x0001,), "one die only"),
+    (2, 51, (0x7180, 0xD180, 0xF180), "die data on 3 dies"),
+    (2, 52, (0x2082, 0x4002, 0x4011), "die data on 3 dies"),
+    (2, 53, (0x00A5, 0x2043, 0xE061), "die data on 3 dies"),
+    (2, 54, (0x0003, 0x0053, 0xA063), "die data on 3 dies"),
+    (2, 55, (0x4000, 0xA140, 0xE054), "die data on 3 dies"),
+    (2, 56, (0x6002, 0x8001, 0xE002), "die data on 3 dies"),
+    (2, 57, (0x2001, 0x6012, 0xE001), "die data on 3 dies"),
+    (2, 58, (0x6000, 0x6032, 0x8002), "die data on 3 dies"),
+    (2, 59, (0x6041, 0x8001, 0xC032), "die data on 3 dies"),
+    (2, 60, (0x4000, 0x4011, 0x4062), "die data on 3 dies"),
+    (2, 61, (0x0BC2, 0x13C3, 0x1C02), "die data on 3 dies"),
+    (2, 62, (0x0040, 0x3C5F, 0x403F), "die data on 3 dies"),
+    (2, 63, (0x0300, 0x03F1), "die data on 3 dies"),
+    (2, 64, (0x1004, 0x2008, 0x200C), "die data on 3 dies"),
+    (2, 65, (0x0040, 0x00C0), "die data on 3 dies"),
+    (2, 66, (0x4BC4, 0x6801, 0x6BC2), "die data on 3 dies"),
+    (2, 67, (0x0278, 0xE100, 0xE380), "die data on 3 dies"),
+    (2, 68, (0x0008, 0x078D, 0x2F89), "die data on 3 dies"),
+    (2, 69, (0x0060, 0x0080, 0x807E), "die data on 3 dies"),
+    (2, 70, (0x0201, 0x0401, 0x0601), "die data on 3 dies"),
+    (2, 71, (0x4018, 0x5E10, 0x8010), "die data on 3 dies"),
+    (2, 72, (0x3100, 0x5178, 0xB178), "die data on 3 dies"),
+    (2, 73, (0x0064, 0x8071, 0x80C4), "die data on 3 dies"),
+    (2, 74, (0x5720, 0x595F, 0xD79F), "die data on 3 dies"),
+    (2, 75, (0x000F, 0x0011, 0x0012), "die data on 3 dies"),
+    (2, 77, (0x2AB0,), "limit on 3 dies"),
+    (2, 80, (0x64A6, 0x64AB, 0x64AF), "die data on 3 dies"),
+    (2, 81, (0x0040,), "limit on 3 dies"),
+    (2, 83, (0x001C, 0x201E), "die data on 3 dies"),
+    (2, 84, (0x0008, 0xF000, 0xF004), "die data on 3 dies"),
+    (2, 85, (0x07C1, 0x0802, 0xF843), "die data on 3 dies"),
+    (2, 86, (0x80AC, 0x82B0), "die data on 3 dies"),
+    # ---- chain 14 ----
+    (14, 177, (0x0036,), "one die only"),
+    (14, 237, (0x0F60,), "one die only"),
+    # ---- chain 16 ----
+    (16, 392, (0xC000,), "one die only"),
+    (16, 393, (0x0006,), "one die only"),
+    # ---- chain 18 ----
+    (18, 45, (0x1140,), "one die only"),
+    (18, 653, (0x00C0,), "one die only"),
+    # ---- chain 22 ----
+    (22, 514, (0x0B00,), "one die only"),
+    (22, 772, (0x00C0,), "one die only"),
+    # ---- chain 24 ----
+    (24, 791, (0xDC00,), "one die only"),
+    (24, 792, (0x0001,), "one die only"),
+    # ---- chain 28 ----
+    (28, 211, (0x4000,), "one die only"),
+    (28, 212, (0x000C,), "one die only"),
+)
+
+#: The same table keyed for lookup, so a record can be answered in one step.
+UNNAMED_BY_BLOCK = dict(((r[0], r[1]), r) for r in UNNAMED_BLOCKS)
+
 
 def block_mask(field, blk):
     """Which bits of one 16-bit block belong to `field`.
@@ -379,6 +492,63 @@ def block_mask(field, blk):
         if b // 16 == blk:
             mask |= 1 << (b % 16)
     return mask
+
+
+def field_keys(chain, block):
+    """Which named fields own any bit of one chain block."""
+    return [f.key for f in FIELDS if f.chain == chain and block_mask(f, block)]
+
+
+def pool_records(rows):
+    """(row, chain, block, data) for every FF record in a row map.
+
+    A word with bit 5 set is an IFF record rather than an FF one, and the first of
+    them is where the FF pool ends; such a word is skipped instead of raised on,
+    because a pool that ends early is a fact worth reporting, not an exception that
+    hides the rest of the readout.
+    """
+    for row in sorted(rows):
+        if not FF_ROW_MIN <= row <= FF_ROW_MAX:
+            continue
+        word = rows[row]
+        if not word or (word >> 5) & 1:
+            continue
+        rec = ffrecord.decode(word)
+        yield row, rec["chain"], rec["block"], rec["data"]
+
+
+def unnamed_records(rows):
+    """The records on a block UNNAMED_BLOCKS lists: known block, unknown bits.
+
+    ``seen_before`` says the value is one these reads already carry; a new value
+    on a known block is the interesting case, because it is the same factory
+    decision made differently.
+    """
+    out = []
+    for row, chain, block, data in pool_records(rows):
+        if field_keys(chain, block):
+            continue
+        entry = UNNAMED_BY_BLOCK.get((chain, block))
+        if entry:
+            out.append({"row": row, "chain": chain, "block": block,
+                        "data": data, "seen_before": data in entry[2],
+                        "evidence": entry[3]})
+    return out
+
+
+def unknown_records(rows):
+    """The records no field owns and UNNAMED_BLOCKS does not even list.
+
+    Non-empty means this readout is not one these snapshots describe: another
+    SKU, another chain layout, or a record somebody burned on a block nobody has
+    named yet.
+    """
+    out = []
+    for row, chain, block, data in pool_records(rows):
+        if (chain, block) in UNNAMED_BY_BLOCK or field_keys(chain, block):
+            continue
+        out.append({"row": row, "chain": chain, "block": block, "data": data})
+    return out
 
 
 def get_bits(blocks_by_chain, chain, bit, width):

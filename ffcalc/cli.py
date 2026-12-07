@@ -92,6 +92,7 @@ def _print_analysis(rep):
     print("SKU: %s   FF rows: %s" % (rep["sku"], rows_desc))
     _print_hard(rep)
     _print_column(rep)
+    _print_ff_unnamed(rep)
     if rep["usable_fbp"] is not None:
         print("\n[Framebuffer potential]")
         print("  fbp_disable  current=0x%x  target=0x%x"
@@ -409,6 +410,47 @@ def _print_hard(rep):
               % (len(hard["records"]),
                  " ".join("0x%04x" % r["record"] for r in hard["records"])))
         print("    %s" % hard["rir"]["text"])
+
+
+def _print_ff_unnamed(rep):
+    """`[FF records no field owns]`: records the option map cannot name.
+
+    Read-only reporting: nothing printed here can be asked for, because a record
+    is planned through a field of the map and these blocks have none. What the
+    section is for is recognition -- a block that reads the same on every die is a
+    factory limit, which is the shape an unnamed capability bit has.
+    """
+    un = rep.get("ff_unnamed") or {}
+    if not un.get("total"):
+        return
+    print("\n[FF records no field owns]")
+    print("  %d of this pool's %d record(s) sit on blocks no field of the map "
+          "owns; %d of them on a block this bench has never seen"
+          % (un["listed"] + len(un["unknown"]), un["total"],
+             len(un["unknown"])))
+    for r in un["unknown"]:
+        print("    unseen block: chain%d blk%d = 0x%04x (row %d)"
+              % (r["chain"], r["block"], r["data"], r["row"]))
+    for r in un["novel"]:
+        print("    value these reads do not carry: chain%d blk%d = 0x%04x "
+              "(row %d)" % (r["chain"], r["block"], r["data"], r["row"]))
+    limits = un["limits"]
+    if not limits:
+        return
+    print("  the %d of them that read the same on every die, so a limit the "
+          "factory chose and not die data:" % len(limits))
+    line = "   "
+    for r in limits:
+        word = " chain%d blk%d=0x%04x" % (r["chain"], r["block"], r["data"])
+        if len(line) + len(word) > 88:
+            print(line)
+            line = "   "
+        line += word
+    print(line)
+    print("    naming one of these takes the fusemap of a GA100 that shipped "
+          "with the capability on; the")
+    print("    open case among them is PCIe P2P, which GSP reports as "
+          "bPcieP2PFuseDisabled")
 
 
 def _print_column(rep):

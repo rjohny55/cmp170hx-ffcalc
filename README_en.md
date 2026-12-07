@@ -18,7 +18,7 @@ Offline companion to the [kate-land GA100 VFI study](https://blog.kate.land/post
 | Command | Purpose |
 |---|---|
 | `scan --dir collected [--outdir cards --plans plans] [--no-mig] [--a100] [--column keys]` | full-table potential analysis; saves dump and plan per UUID; no plan when FF rows are unknown (rc=1); with `--column`, a card whose snapshot does not justify one of the requested writes is left WITHOUT a plan rather than given a plan that omits it |
-| `report dump.json` | single-card analysis: hard-row ceiling, potential, media engines/MIG, runtime state, fused identity, the eligibility and live readings of the three column fuses, and the four reserved hard-row bits with their reasons |
+| `report dump.json` | single-card analysis: hard-row ceiling, potential, media engines/MIG, runtime state, fused identity, the eligibility and live readings of the three column fuses, the four reserved hard-row bits with their reasons, and the pool's records on chain blocks no field of the map owns |
 | `gen dump.json -o plan.json [--ffrows ffrows.txt] [--no-mig] [--a100] [--only …] [--skip …] [--set k=v] [--column keys]` | generates FF burn records (16-bit blocks merged automatically); refuses when FF records were not read (rc=2, no file); `--column fp64,ecc,row-remap` adds the irreversible factory-row writes (see "Column fuses") |
 | `sim dump.json plan.json [--ffrows ffrows.txt]` | field-by-field replay check |
 | `verify <plan> --dir collected [--ffrows ffrows.txt] \| --dump dump.json` | UUID / fingerprint / replay verification |
@@ -263,6 +263,8 @@ bits[4:0] = chain   bits[15:6] = 16-bit block number   bits[31:16] = new block v
 ```
 
 Example: `0x0fe805c1` = chain1 / block23 / data `0x0fe8`. Within a chain a later record overrides an earlier one, so new records append after the card's last burnt row. The FF pool is rows 222–487, 266 rows; the upper bound comes from the card's own `IFF_RECORD(0x820050)=0x01fb01e8` (IFF window 488–507).
+
+A record can also sit on a block no field of the map owns, and the bench's three dies tell that apart by themselves: identical on every die that carries the block means a limit the factory chose, differing per die means per-part data. `optionmap.UNNAMED_BLOCKS` registers all 66 of them with their values and that verdict, six of which agree across three dies (chain1 blk4, chain2 blk19/20/21/77/81) -- the shape an unnamed capability bit has, and where a P2P fuse would sit if GSP's `bPcieP2PFuseDisabled` is a fuse at all. Nothing there is burnable (a record needs a field to plan it), and a block or a value the list has never seen is reported rather than ignored; `report`'s `[FF records no field owns]` section prints it, `docs/BURNING_en.md` §16 is the whole account.
 
 ## How capture works
 
